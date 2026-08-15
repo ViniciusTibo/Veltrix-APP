@@ -1,0 +1,16 @@
+{
+  "name": "veltrix-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "apps/backend"
+  ],
+  "scripts": {
+    "mobile": "npm run start --workspace apps/mobile",
+    "backend": "npm run start --workspace apps/backend",
+    "dev:mobile": "npm run start --workspace apps/mobile",
+    "dev:backend": "npm run dev --workspace apps/backend",
+    "check": "npm run check --workspace apps/mobile && npm run check --workspace apps/backend"
+  }
+}

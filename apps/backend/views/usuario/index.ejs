@@ -1,0 +1,21 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Usuário</title>
+</head>
+<body>
+   <%- include('../partials/navbar') %>
+
+   <div class="container">
+       <h1>Lista de Usuários</h1>
+
+<ul>
+  <% usuarios.forEach(u => { %>
+    <li><strong><%= u.nome %></strong> - <%= u.email %></li>
+  <% }) %>
+</ul>
+        <p>*descrição*</p>
+        <a href="/usuario/add">Adicionar</a>
+</body>
+</html>

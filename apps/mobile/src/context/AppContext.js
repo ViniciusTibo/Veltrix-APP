@@ -1,0 +1,5 @@
+import React,{createContext,useContext,useMemo,useState} from 'react';
+import {setAuthToken} from '../services/api';
+const AppContext=createContext(null);
+export function AppProvider({children}) { const [usuario,setUsuario]=useState(null),[veiculoAtivo,setVeiculoAtivo]=useState(null),[isConnected,setIsConnected]=useState(false); const [demoMode,setDemoMode]=useState(true); const [colorMode,setColorMode]=useState('dark'); const toggleColorMode=()=>setColorMode(m=>m==='dark'?'light':'dark'); const logout=()=>{setAuthToken(null);setUsuario(null);setVeiculoAtivo(null);setIsConnected(false);setColorMode('dark');}; const value=useMemo(()=>({usuario,setUsuario,veiculoAtivo,setVeiculoAtivo,isConnected,setIsConnected,demoMode,setDemoMode,colorMode,setColorMode,toggleColorMode,logout}),[usuario,veiculoAtivo,isConnected,demoMode,colorMode]); return <AppContext.Provider value={value}>{children}</AppContext.Provider>; }
+export function useApp(){const context=useContext(AppContext);if(!context)throw new Error('useApp deve ser usado dentro de AppProvider');return context;}

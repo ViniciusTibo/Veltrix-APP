@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Veltrix",
+    "slug": "veltrix",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/veltrix-mark-minimal.png",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/veltrix-mark-minimal.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#08090D"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/veltrix-mark-minimal.png",
+        "backgroundColor": "#08090D"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "favicon": "./assets/veltrix-mark-minimal.png"
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}
