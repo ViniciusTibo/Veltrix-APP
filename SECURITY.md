@@ -1,26 +1,27 @@
 # Política de segurança
 
-Este repositório é um projeto acadêmico. O código pode ser publicado, mas uma implantação na internet exige TLS, banco isolado e a configuração de produção descrita abaixo.
+## Credenciais e autenticação
 
-## Segredos
+Os arquivos `.env` ficam fora do Git. O backend usa `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY`; o mobile usa as variáveis `EXPO_PUBLIC_*` correspondentes. Chaves públicas não substituem autenticação nem RLS.
 
-Nunca envie arquivos `.env`, chaves, certificados ou credenciais. Use `.env.example` apenas como modelo e configure valores reais fora do Git.
+O backend valida o access token com Supabase Auth e cria um cliente por requisição usando esse token. Não compartilha sessões entre contas. Nunca troque a chave pública por secret/service_role: isso altera o modelo de autorização. O cliente do backend rejeita chaves privilegiadas.
 
-## Relato de vulnerabilidades
-
-Não abra uma issue pública com detalhes exploráveis. Relate o problema de forma privada ao mantenedor.
+Não são utilizados MySQL, hashes locais ou JWT_SECRET próprio. As contas e os dados persistidos da API pertencem ao mesmo projeto Supabase do aplicativo.
 
 ## Implantação
 
-- Use HTTPS em produção.
-- Use uma conta MySQL exclusiva, sem privilégios administrativos.
-- Restrinja `CORS_ORIGINS` aos clientes autorizados.
-- Defina `NODE_ENV=production`, `DB_PASSWORD` e uma `JWT_SECRET` aleatória com no mínimo 32 caracteres.
-- Em produção, o painel EJS legado é desativado; somente a API autenticada fica disponível.
-- Migre usuários, hashes de senha e veículos dos arrays em memória para um banco persistente antes de uso real.
-- O histórico e os DTCs representam uma única instância de adaptador. Não use este backend como serviço multiusuário sem adicionar isolamento por proprietário no esquema do banco.
-- Use um gerenciador de segredos e faça rotação imediata de qualquer credencial que tenha sido exposta.
+- Use HTTPS e restrinja `CORS_ORIGINS` às origens esperadas.
+- Use `NODE_ENV=production` para desabilitar as páginas EJS demonstrativas.
+- Mantenha as migrations, grants e políticas RLS aplicadas às tabelas.
+- Configure as URLs de retorno e o provedor de e-mail no Supabase Auth.
+- Os módulos OBD2 existentes simulam um adaptador. Um transporte físico futuro deve verificar o vínculo entre dispositivo, veículo e usuário antes de permitir comandos.
 
-## Dependências conhecidas
+## Relato de vulnerabilidades
 
-O backend passa no `npm audit` sem vulnerabilidades conhecidas. O SDK Expo 54 traz alertas transitivos no Metro/PostCSS e ferramentas de build; a correção indicada pelo npm exige migração para o Expo 57, incompatível com a versão obrigatória deste TCC. Não processe CSS ou imagens não confiáveis no pipeline de build e planeje a atualização do SDK antes de uma distribuição de produção.
+Relate problemas de forma privada ao mantenedor, sem publicar credenciais ou detalhes exploráveis em issues.
+
+## Dependências
+
+A atualização mantém Expo SDK 57.0.23 e Supabase JS 2.116.0. A instalação após a migração do backend reportou zero vulnerabilidades conhecidas. O override de uuid fica limitado à dependência xcode e possui teste de compatibilidade.
+
+Consulte [VERIFICACAO.md](./VERIFICACAO.md) para resultados e limites dos testes.

@@ -1,34 +1,9 @@
-const db = require('../../database/connection');
-
-class historicoService {
-
-    async salvarLeitura(dados) {
-
-        const [result] = await db.execute(
-            `
-            INSERT INTO historico_obd
-            (rpm, temperatura, combustivel, bateria)
-            VALUES (?, ?, ?, ?)
-            `,
-            [
-                dados.rpm,
-                dados.temperatura,
-                dados.combustivel,
-                dados.bateria
-            ]
-        );
-
-        return result.insertId;
-    }
-
-    async listarHistorico() {
-
-        const [rows] = await db.execute(
-            'SELECT * FROM historico_obd ORDER BY data_leitura DESC LIMIT 200'
-        );
-
-        return rows;
-    }
+const vehicleData=require('../../services/vehicleData');
+class historicoService{
+  async salvarLeitura(veiculoId,dados,context){
+    const saved=await vehicleData.saveReading(context,veiculoId,dados);
+    return saved.id;
+  }
+  async listarHistorico(context){return vehicleData.history(context)}
 }
-
-module.exports = new historicoService();
+module.exports=new historicoService();

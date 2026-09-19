@@ -2,7 +2,10 @@ const commands = require('./commands');
 
 const dtcCodes = require('./dtcCodes');
 
-const parseDTC = require('./dtcParser');
+// (corrigido: faltava desestruturar — sem isso `parseDTC` era o módulo
+// inteiro {parseDTC: fn}, não a função em si, e quebrava com
+// "parseDTC is not a function" sempre que era chamado, ex.: teste-obd.js)
+const { parseDTC } = require('./dtcParser');
 
 const DTCService = require('./dtcService');
 

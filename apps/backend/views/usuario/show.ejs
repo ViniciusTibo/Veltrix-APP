@@ -1,11 +1,16 @@
 <link rel="stylesheet" href="/public/css/Usuario.css" />
 <div class="container">
     <h1>Detalhes do Usuário</h1>
+    <% if (!user) { %>
+    <p>Usuário não encontrado.</p>
+    <a href="/usuario" class="btn">Voltar para a lista</a>
+    <% } else { %>
     <div class="user-details">
         <p><strong>ID:</strong> <%= user.id %></p>
         <p><strong>Nome:</strong> <%= user.nome %></p>
         <p><strong>Email:</strong> <%= user.email %></p>
-        <p><strong>Data de Nascimento:</strong> <%= user.data_nascimento.toDateString() %></p>
+        <p><strong>Data de Nascimento:</strong> <%= user.data_nascimento ? user.data_nascimento.toDateString() : 'Não informado' %></p>
     </div>
     <a href="/usuario/edit/<%= user.id %>" class="btn">Editar Usuário</a>
-    <a href="/usuario/add/<%= user.id %>" class="btn">Adicionar Usuário</a>
+    <a href="/usuario" class="btn">Voltar para a lista</a>
+    <% } %>

@@ -1,116 +1,92 @@
-console.log("Arquivo iniciou");
-const express = require('express');
-const path = require('path');
-const cors = require('cors');
-const mysql = require('mysql2/promise');
-const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const helmet = require('helmet');
-const { rateLimit } = require('express-rate-limit');
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+const express=require('express');
+const path=require('node:path');
+const cors=require('cors');
+const helmet=require('helmet');
+const {rateLimit}=require('express-rate-limit');
+const {createSupabaseClient,getConfiguration}=require('./database/connection');
+const vehicleData=require('./services/vehicleData');
+const dtcRoutes=require('./routes/dtc.routes');
+const monitoramentoRoutes=require('./routes/monitoramento');
+const historicoRoutes=require('./routes/historico');
 
-const app = express();
-const port = Number(process.env.PORT) || 3000;
-const isProduction = process.env.NODE_ENV === 'production';
-if (isProduction && (!process.env.DB_PASSWORD || !process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) throw new Error('DB_PASSWORD e uma JWT_SECRET com pelo menos 32 caracteres são obrigatórias em produção.');
-const jwtSecret = process.env.JWT_SECRET || crypto.randomBytes(48).toString('hex');
-if (!process.env.JWT_SECRET) console.warn('JWT_SECRET temporária em uso; sessões serão perdidas ao reiniciar.');
+function createApp({createClient=createSupabaseClient}={}){
+  const app=express();
+  const isProduction=process.env.NODE_ENV==='production';
+  const allowedOrigins=(process.env.CORS_ORIGINS||'http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006').split(',').map(v=>v.trim()).filter(Boolean);
+  app.disable('x-powered-by');
+  app.use(helmet(isProduction?{}:{contentSecurityPolicy:false}));
+  app.use(cors({
+    origin(origin,callback){
+      if(!origin||allowedOrigins.includes(origin))return callback(null,true);
+      return callback(vehicleData.httpError('Origem não permitida.',403));
+    },
+    methods:['GET','POST','DELETE'],allowedHeaders:['Content-Type','Authorization'],
+  }));
+  app.use(express.urlencoded({extended:true}));
+  app.use(express.json({limit:'32kb'}));
+  app.use((req,res,next)=>{if(req.body===undefined)req.body={};next();});
+  const apiLimiter=rateLimit({windowMs:60_000,limit:120,standardHeaders:'draft-8',legacyHeaders:false});
+  const authLimiter=rateLimit({windowMs:15*60_000,limit:20,standardHeaders:'draft-8',legacyHeaders:false});
+  app.use(['/api','/rastreamento','/historico'],apiLimiter);
 
-const dtcRoutes = require('./routes/dtc.routes');
-const monitoramentoRoutes = require('./routes/monitoramento.js');
-const historicoRoutes = require('./routes/historico.js');
+  async function authenticate(req,res,next){
+    const token=req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7).trim():null;
+    if(!token)return res.status(401).json({erro:'Autenticação necessária.'});
+    try{
+      const client=createClient(token);
+      const {data,error}=await client.auth.getUser(token);
+      if(error||!data?.user)return res.status(401).json({erro:'Sessão inválida ou expirada.'});
+      req.supabase=client;
+      req.authUser=data.user;
+      req.auth={sub:data.user.id,email:data.user.email};
+      return next();
+    }catch(error){return next(error)}
+  }
+  app.set('view engine','ejs');
+  app.set('views',path.join(__dirname,'views'));
+  if(!isProduction)app.use('/public',express.static(path.join(__dirname,'public')));
+  app.get('/api/health',(_req,res)=>res.json({ok:true,service:'veltrix-backend',database:'supabase'}));
+  app.use('/api/dtc',authenticate,dtcRoutes);
+  app.use('/api/monitoramento',authenticate,monitoramentoRoutes);
+  app.use(['/historico','/api/historico'],authenticate,historicoRoutes);
+  app.post(['/rastreamento','/api/rastreamento'],authenticate,async(req,res)=>{
+    const saved=await vehicleData.saveReading(req,req.body.veiculo_id||req.body.vehicle_id,req.body);
+    res.json({ok:true,reading:saved});
+  });
+  app.get('/api/meucarro',authenticate,async(req,res)=>res.json({user:await vehicleData.activeVehicle(req)}));
+  app.post('/api/meucarro/add',authenticate,async(req,res)=>res.status(201).json({user:await vehicleData.addVehicle(req,req.body)}));
+  app.get('/api/usuario',authenticate,async(req,res)=>res.json({usuarios:[await vehicleData.getProfile(req)]}));
 
-// ======================================================
-// MIDDLEWARES GLOBAIS
-// Precisam vir ANTES de qualquer rota, senão req.body chega
-// vazio nas rotas registradas antes deles e o front (Expo,
-// rodando em outra origem/porta) é bloqueado por CORS.
-// ======================================================
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:8081,http://localhost:19006').split(',').map(v => v.trim()).filter(Boolean);
-app.disable('x-powered-by');
-app.use(helmet(isProduction ? {} : { contentSecurityPolicy: false }));
-app.use(cors({ origin(origin, callback) { if (!origin || allowedOrigins.includes(origin)) return callback(null, true); return callback(new Error('Origem não permitida')); }, methods: ['GET', 'POST', 'DELETE'], allowedHeaders: ['Content-Type', 'Authorization'] }));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json({ limit: '32kb' }));
-const apiLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
-const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
-app.use(['/api', '/rastreamento', '/historico'], apiLimiter);
-function authenticate(req, res, next) { const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null; if (!token) return res.status(401).json({ erro: 'Autenticação necessária.' }); try { req.auth = jwt.verify(token, jwtSecret, { issuer: 'veltrix-api', audience: 'veltrix-mobile', algorithms: ['HS256'] }); return next(); } catch { return res.status(401).json({ erro: 'Sessão inválida ou expirada.' }); } }
+  app.post('/api/usuario/add',authLimiter,async(req,res)=>{
+    const {nome,email,senha}=req.body;
+    const normalizedEmail=typeof email==='string'?email.trim().toLowerCase():'';
+    if(typeof nome!=='string'||nome.trim().length<2||nome.trim().length>80||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)||typeof senha!=='string'||senha.length<8||senha.length>128)return res.status(400).json({erro:'Dados de cadastro inválidos.'});
+    const options={data:{full_name:nome.trim()}};
+    if(process.env.SUPABASE_AUTH_REDIRECT_URL?.trim())options.emailRedirectTo=process.env.SUPABASE_AUTH_REDIRECT_URL.trim();
+    const {data,error}=await createClient().auth.signUp({email:normalizedEmail,password:senha,options});
+    if(error)return res.status(error.status===429?429:400).json({erro:error.message});
+    res.status(201).json({user:vehicleData.user(data.user,{full_name:nome.trim()}),token:data.session?.access_token||null,refreshToken:data.session?.refresh_token||null,needsEmailConfirmation:!data.session});
+  });
+  app.post('/api/usuario/login',authLimiter,async(req,res)=>{
+    const email=typeof req.body.email==='string'?req.body.email.trim().toLowerCase():'';
+    const password=typeof req.body.senha==='string'?req.body.senha:'';
+    if(!email||!password)return res.status(400).json({erro:'Informe e-mail e senha.'});
+    const {data,error}=await createClient().auth.signInWithPassword({email,password});
+    if(error)return res.status(error.status===429?429:401).json({erro:error.code==='email_not_confirmed'?'Confirme seu e-mail antes de entrar.':'E-mail ou senha inválidos.'});
+    const context={supabase:createClient(data.session.access_token),auth:{sub:data.user.id},authUser:data.user};
+    res.json({user:await vehicleData.getProfile(context),token:data.session.access_token,refreshToken:data.session.refresh_token});
+  });
 
-// configuração do EJS
-app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'views'));
-if (!isProduction) app.use(express.static(path.join(__dirname, 'public')));
-
-// ======================================================
-// BANCO DE DADOS
-// Pool único, usado por toda a aplicação (inclusive por
-// database/connection.js, que agora aponta para o mesmo
-// banco/credenciais deste pool).
-// ======================================================
-const db = mysql.createPool({
-    host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'veltrix',
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME || 'rastreamento'
-});
-
-module.exports = db;
-
-// ======================================================
-// ROTAS JSON JÁ EXISTENTES (usadas por routes/*.js)
-// ======================================================
-app.use('/api/dtc', authenticate, dtcRoutes);
-app.use('/api/monitoramento', authenticate, monitoramentoRoutes);
-app.use('/historico', authenticate, historicoRoutes);
-
-// ======================================================
-// DADOS EM MEMÓRIA (iguais aos originais)
-// ======================================================
-let usuario = isProduction ? [] : [
-    { id: 1, nome: "João", email: "joao@email.com" },
-    { id: 2, nome: "Maria", email: "maria@email.com" },
-];
-
-usuario = usuario.map(user => ({ ...user, passwordHash: bcrypt.hashSync('demo1234', 12) }));
-
-let meucarro = isProduction ? [] : [
-    { id: 1, modelo: "Mazda-MX7", ano: "1997", cod_obd2: "elm20183eth" },
-    { id: 2, modelo: "Jetta GLI", ano: "2018", cod_obd2: "elm3916vat" },
-];
-
-meucarro = meucarro.map((carro, index) => ({ ...carro, user_id: index + 1 }));
-
-// ======================================================
-// ROTA DE RASTREAMENTO (mysql) - inalterada
-// ======================================================
-app.post('/rastreamento', authenticate, async (req, res) => {
-    const { veiculo_id, latitude, longitude, velocidade, ignicao } = req.body;
-    if (!Number.isInteger(Number(veiculo_id)) || !Number.isFinite(Number(latitude)) || Number(latitude) < -90 || Number(latitude) > 90 || !Number.isFinite(Number(longitude)) || Number(longitude) < -180 || Number(longitude) > 180 || !Number.isFinite(Number(velocidade)) || Number(velocidade) < 0 || Number(velocidade) > 400 || typeof ignicao !== 'boolean') return res.status(400).json({ erro: 'Telemetria inválida.' });
-    if (!meucarro.some(carro => carro.id === Number(veiculo_id) && carro.user_id === Number(req.auth.sub))) return res.status(403).json({ erro: 'Veículo não autorizado.' });
-
-    try {
-        //atualizar em tempo real
-        await db.query(`INSERT INTO monitoramento (veiculo_id, latitude, longitude, velocidade, ignicao) VALUES (?, ?, ?, ?, ?)
-        on duplicate key update latitude = VALUES(latitude), longitude = VALUES(longitude), velocidade = VALUES(velocidade), ignicao = VALUES(ignicao)`, [veiculo_id, latitude, longitude, velocidade, ignicao]);
-
-        //salvar histórico
-        await db.query(`INSERT INTO historico_posicoes (veiculo_id, latitude, longitude, velocidade, ignicao) VALUES (?, ?, ?, ?, ?)`, [veiculo_id, latitude, longitude, velocidade, ignicao]);
-
-        res.json({ ok: true });
-
-    } catch (error) {
-        console.error('Erro ao processar dados de rastreamento:', error);
-        res.status(500).json({ erro: 'Não foi possível registrar a telemetria.' });
-    }
-});
-
-// ======================================================
-// PÁGINAS EJS (navegador) - todas mantidas como estavam,
-// só corrigi os caminhos de view que estavam com o nome
-// errado (case-sensitive no Linux) e por isso davam 500.
-// ======================================================
+  // As páginas EJS existentes continuam como demonstração local.
+  // Contas e veículos reais da API são persistidos exclusivamente no Supabase.
+  const usuario=isProduction?[]:[
+    {id:1,nome:'João',email:'joao@email.com',ultima_atualizacao:'27/03/2026',data_nascimento:new Date(1988,3,12)},
+    {id:2,nome:'Maria',email:'maria@email.com',ultima_atualizacao:'27/03/2026',data_nascimento:new Date(1993,9,2)},
+  ];
+  const meucarro=isProduction?[]:[
+    {id:1,modelo:'Mazda-MX7',ano:'1997',cod_obd2:'elm20183eth',status:'Conectado',user_id:1},
+    {id:2,modelo:'Jetta GLI',ano:'2018',cod_obd2:'elm3916vat',status:'Desconectado',user_id:2},
+  ];
 
 // O painel legado não possui sessão própria. Ele fica disponível somente no
 // desenvolvimento local; em produção, apenas a API autenticada é exposta.
@@ -166,18 +142,15 @@ app.get('/usuario', (req, res) => {
 });
 
 // MOSTRAR
+// (corrigido: buscava o usuário errado — usava req.body em uma rota GET,
+// o que quebra com 500 no Express 5, e ainda inseria um registro falso em
+// `meucarro`. Agora busca o usuário pelo id, como o nome da rota promete.)
 app.get('/usuario/show/:id', (req, res) => {
+    const user = usuario.find(u => u.id === Number(req.params.id));
+    if (!user) return res.status(404).render('usuario/show', { user: null });
 
-    const user = {
-        id: usuario.length + 1,
-        modelo: req.body.nome,
-        ano: req.body.email
-    };
-
-    meucarro.push(user);
-
-    res.render('usuario/show', { user });
-
+    const { passwordHash, ...safeUser } = user;
+    res.render('usuario/show', { user: safeUser });
 });
 
 // EDITAR
@@ -220,83 +193,26 @@ app.post('/usuario/add', (req, res) => {
     res.redirect('/usuario/add'); // volta pra mesma página com lista atualizada
 });
 
-// ======================================================
-// API JSON — NOVAS ROTAS, adicionadas para o app mobile
-// (React Native/Expo) consumir. Não substituem nenhuma
-// rota EJS acima: usam os MESMOS arrays em memória, só
-// respondem em JSON em vez de renderizar página.
-// ======================================================
 
-// GET /api/meucarro -> { user: {...} }  (o app mostra o veículo ativo)
-app.get('/api/meucarro', authenticate, (req, res) => {
-    const carro = meucarro.find(item => item.user_id === Number(req.auth.sub));
-    res.json({ user: carro || null });
-});
-
-// POST /api/meucarro/add -> cria um veículo e devolve em JSON
-app.post('/api/meucarro/add', authenticate, (req, res) => {
-    const { modelo, ano, cod_obd2 } = req.body;
-    if (typeof modelo !== 'string' || modelo.trim().length < 2 || modelo.length > 80 || !/^\d{4}$/.test(String(ano)) || typeof cod_obd2 !== 'string' || !/^[A-Za-z0-9_-]{3,64}$/.test(cod_obd2)) return res.status(400).json({ erro: 'Dados do veículo inválidos.' });
-    const novoCarro = {
-        id: meucarro.length + 1,
-        modelo,
-        ano,
-        cod_obd2,
-        user_id: Number(req.auth.sub)
-    };
-    meucarro.push(novoCarro);
-    res.status(201).json({ user: novoCarro });
-});
-
-// GET /api/usuario -> { usuarios: [...] }
-app.get('/api/usuario', authenticate, (req, res) => {
-    res.json({ usuarios: usuario.map(({ passwordHash, ...user }) => user) });
-});
-
-// POST /api/usuario/add -> cria um usuário e devolve em JSON
-app.post('/api/usuario/add', authLimiter, (req, res) => {
-    const { nome, email, senha } = req.body;
-    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (typeof nome !== 'string' || nome.trim().length < 2 || nome.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || typeof senha !== 'string' || senha.length < 8 || senha.length > 128) return res.status(400).json({ erro: 'Dados de cadastro inválidos.' });
-    if (usuario.some(u => u.email === normalizedEmail)) return res.status(409).json({ erro: 'E-mail já cadastrado.' });
-    const novoUsuario = { id: usuario.length + 1, nome: nome.trim(), email: normalizedEmail, passwordHash: bcrypt.hashSync(senha, 12) };
-    usuario.push(novoUsuario);
-    const { passwordHash, ...safeUser } = novoUsuario;
-    const token = jwt.sign({ sub: novoUsuario.id, email: novoUsuario.email }, jwtSecret, { expiresIn: '1h', issuer: 'veltrix-api', audience: 'veltrix-mobile' });
-    res.status(201).json({ user: safeUser, token });
-});
-
-app.post('/api/usuario/login', authLimiter, async (req, res) => {
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const senha = typeof req.body.senha === 'string' ? req.body.senha : '';
-    const found = usuario.find(u => u.email === email);
-    if (!found || !(await bcrypt.compare(senha, found.passwordHash))) return res.status(401).json({ erro: 'E-mail ou senha inválidos.' });
-    const { passwordHash, ...safeUser } = found;
-    const token = jwt.sign({ sub: found.id, email: found.email }, jwtSecret, { expiresIn: '1h', issuer: 'veltrix-api', audience: 'veltrix-mobile' });
-    return res.json({ user: safeUser, token });
-});
-
-//Rota para a pagina Histórico (EJS)
-// Obs: como app.use('/historico', historicoRoutes) já está
-// registrado acima e responde no GET /historico com JSON,
-// esta rota abaixo nunca chega a ser executada para GET —
-// mantida como estava no projeto original.
-app.get('/historico', (req, res) => {
-    const user = { data: '2026-03-27' }; // exemplo
-    res.render('historico/index', { user });
-});
-
-app.use((err, req, res, next) => {
-    console.error('Erro de requisição:', err.message);
-    if (res.headersSent) return next(err);
-    return res.status(err.message === 'Origem não permitida' ? 403 : 500).json({ erro: 'Não foi possível processar a requisição.' });
-});
-
-// ======================================================
-// Iniciando o servidor (era chamado 2x no original, o que
-// derrubava o processo com erro de porta em uso — agora
-// só existe uma chamada, no fim do arquivo)
-// ======================================================
-app.listen(port, () => {
-    console.log(`Servidor rodando em http://localhost:${port}`);
-});
+  // Mantém a página de histórico; /historico é a API autenticada já existente.
+  app.get('/historico/painel',(_req,res)=>res.render('historico/index',{user:{data:new Date().toLocaleDateString('pt-BR')}}));
+  app.use((err,req,res,next)=>{
+    if(res.headersSent)return next(err);
+    const code=err.code;
+    const status=err.status>=400&&err.status<600?err.status:
+      code==='42501'?403:code==='23505'?409:code==='PGRST116'?404:
+      ['23514','23503','22P02','22003'].includes(code)?400:500;
+    const message=status===403?'Acesso não autorizado.':status===409?'Registro já cadastrado.':
+      status===404?'Registro não encontrado.':status===400?(err.status===400?err.message:'Dados inválidos.'):
+      status===401?'Autenticação necessária.':status===413?'Corpo da requisição muito grande.':'Não foi possível processar a requisição.';
+    if(status>=500)console.error('Falha no backend:',code||err.name||'erro');
+    res.status(status).json({erro:message});
+  });
+  return app;
+}
+if(require.main===module){
+  getConfiguration();
+  const port=Number(process.env.PORT)||3010;
+  createApp().listen(port,()=>console.log('Servidor rodando em http://localhost:'+port+' (Supabase)'));
+}
+module.exports={createApp};

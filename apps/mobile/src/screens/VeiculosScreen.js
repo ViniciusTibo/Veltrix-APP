@@ -11,7 +11,8 @@ export default function VeiculosScreen({navigation}){
   const [modelo,setModelo]=useState(''),[ano,setAno]=useState(''),[codigo,setCodigo]=useState('');
   const [editing,setEditing]=useState(false),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
 
-  const load=useCallback(async()=>{setLoading(true);const result=await getMeuCarro();if(result.success)app.setVeiculoAtivo(result.data.user);else Alert.alert('Não foi possível carregar',result.error);setLoading(false)},[]);
+  const {setVeiculoAtivo}=app;
+  const load=useCallback(async()=>{setLoading(true);const result=await getMeuCarro();if(result.success)setVeiculoAtivo(result.data.user);else Alert.alert('Não foi possível carregar',result.error);setLoading(false)},[setVeiculoAtivo]);
   useEffect(()=>{load()},[load]);
 
   function startEdit(){const car=app.veiculoAtivo;if(!car)return;setModelo(car.modelo);setAno(String(car.ano));setCodigo(car.cod_obd2);setEditing(true)}

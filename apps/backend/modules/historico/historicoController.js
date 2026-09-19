@@ -1,23 +1,8 @@
-const historicoService = require('./historicoService');
-
-class HistoricoController {
-
-    async listar(req, res) {
-
-        try {
-
-            const dados = await historicoService.listarHistorico();
-
-            res.json(dados);
-
-        } catch (error) {
-
-            res.status(500).json({
-                erro: 'Não foi possível consultar o histórico.'
-            });
-
-        }
-    }
+const historicoService=require('./historicoService');
+class HistoricoController{
+  async listar(req,res,next){
+    try{res.json(await historicoService.listarHistorico(req))}
+    catch(error){next(error)}
+  }
 }
-
-module.exports = new HistoricoController();
+module.exports=new HistoricoController();

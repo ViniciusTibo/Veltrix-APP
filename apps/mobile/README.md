@@ -1,68 +1,22 @@
-# Veltrix - Monitoramento Veicular OBD2
+# Veltrix mobile
 
-App mobile para monitoramento veicular com scanner OBD2. Projeto de TCC em Desenvolvimento de Sistemas.
+Expo SDK 57, React Native 0.86.3, React 19.2.3 e React Navigation 7.
 
-## Tecnologias
+Instale as dependências na raiz do monorepo com `npm ci`. Configure `.env` a partir de `.env.example` e siga o [guia Supabase na raiz](../../README.md).
 
-- React Native + Expo SDK 55
-- JavaScript (sem TypeScript)
-- React Navigation v6 (Stack + Bottom Tabs)
-- expo-linear-gradient
-- Context API
-
-## Instalação
+Na raiz:
 
 ```bash
-# Instalar dependências
-npm install
-
-# Iniciar o Expo
-npx expo start
+npm run mobile
+npm run web --workspace apps/mobile
+npm run check:dependencies
+npm run doctor
+npm test
+npm run check
 ```
 
-## Configuração da API
+Telas: Login, Cadastro, Recuperar senha/Nova senha, Home, Monitoramento, Diagnóstico, Histórico, Veículos e Perfil.
 
-Edite o arquivo `src/services/api.js` e altere a URL base:
+O mobile usa `src/services/api.js` para acessar o Supabase. O backend Express continua na pasta `../backend` e não é necessário para esses fluxos. Não há uma URL de backend para editar no serviço mobile.
 
-```js
-const API_URL = 'http://SEU_IP:3000';
-```
-
-Substitua `SEU_IP` pelo endereço IP do servidor backend.
-
-## Rotas da API
-
-| Método | Rota                  | Descrição                    |
-|--------|-----------------------|------------------------------|
-| GET    | /meucarro             | Dados do veículo do usuário  |
-| POST   | /meucarro/add         | Adicionar veículo            |
-| GET    | /usuario              | Listar usuários              |
-| POST   | /usuario/add          | Cadastrar usuário            |
-| POST   | /rastreamento         | Enviar dados de rastreamento |
-| GET    | /historico            | Histórico de eventos         |
-| GET    | /monitoramento/dtc    | Códigos de falha OBD2        |
-| DELETE | /monitoramento/dtc    | Limpar códigos de falha      |
-
-## Estrutura
-
-```
-src/
-  theme/          Cores, espaçamentos, tipografia
-  context/        Estado global (AppContext)
-  services/       API, simulação OBD2, DTC
-  components/     BotaoPrimario, CardMini, Badge, TelaCarregando
-  navigation/     Stack Auth + Bottom Tabs
-  screens/        Login, Cadastro, Home, Monitoramento,
-                  Diagnostico, Historico, Veiculos, Perfil
-```
-
-## Telas
-
-1. **Login** - Autenticação com fallback
-2. **Cadastro** - Registro de novo usuário
-3. **Home** - Dashboard com sensores e acesso rápido
-4. **Monitoramento** - Dados OBD2 ao vivo com gráficos
-5. **Diagnóstico** - Códigos DTC com descrições em português
-6. **Histórico** - Timeline de eventos do veículo
-7. **Veículos** - Gerenciar veículos cadastrados
-8. **Perfil** - Dados do usuário e configurações
+A simulação é controlada pelo modo demonstração no perfil. As rotinas originais OBD2, os componentes, os temas e as pastas foram preservados.

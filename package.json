@@ -11,6 +11,25 @@
     "backend": "npm run start --workspace apps/backend",
     "dev:mobile": "npm run start --workspace apps/mobile",
     "dev:backend": "npm run dev --workspace apps/backend",
-    "check": "npm run check --workspace apps/mobile && npm run check --workspace apps/backend"
+    "check": "npm run check --workspace apps/mobile && npm run check --workspace apps/backend",
+    "check:dependencies": "npm run check:dependencies --workspace apps/mobile",
+    "doctor": "npm run doctor --workspace apps/mobile",
+    "test:supabase": "node --test tests/supabase-schema.test.cjs",
+    "supabase:check": "node scripts/check-supabase.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "backend:check": "npm run check:env --workspace apps/backend"
+  },
+  "engines": {
+    "node": ">=22.19.0 <23 || >=24.3.0",
+    "npm": ">=10"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "expo-doctor": "^1.20.4"
+  },
+  "overrides": {
+    "xcode": {
+      "uuid": "^11.1.1"
+    }
   }
 }
